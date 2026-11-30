@@ -1,0 +1,58 @@
+x-roach: &roach
+  image: &cockroach-image cockroachdb/cockroach:v23.1.28
+
+services:
+  roach1:
+    <<: *roach
+    command: [start, --insecure, "--join=roach1,roach2,roach3", --advertise-addr=roach1]
+    volumes:
+      - roach1-data:/cockroach/cockroach-data
+
+  roach2:
+    <<: *roach
+    command: [start, --insecure, "--join=roach1,roach2,roach3", --advertise-addr=roach2]
+    volumes:
+      - roach2-data:/cockroach/cockroach-data
+
+  roach3:
+    <<: *roach
+    command: [start, --insecure, "--join=roach1,roach2,roach3", --advertise-addr=roach3]
+    volumes:
+      - roach3-data:/cockroach/cockroach-data
+
+  init:
+    image: *cockroach-image
+    depends_on:
+      - roach1
+      - roach2
+      - roach3
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if result="$$(/cockroach/cockroach init --insecure --host=roach1 2>&1)"; then
+          printf '%s\n' "$$result"
+        else
+          printf '%s\n' "$$result" >&2
+          printf '%s\n' "$$result" | grep -qiF 'cluster has already been initialized'
+        fi
+
+  haproxy:
+    image: haproxy:3.4
+    depends_on:
+      - roach1
+      - roach2
+      - roach3
+    ports:
+      - target: 26257
+        host_ip: 127.0.0.1
+        published: "${DISTDB_SQL_PORT:-0}"
+      - target: 8404
+        host_ip: 127.0.0.1
+        published: "${DISTDB_STATS_PORT:-0}"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+
+volumes:
+  roach1-data:
+  roach2-data:
+  roach3-data:
