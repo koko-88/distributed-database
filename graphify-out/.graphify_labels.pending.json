@@ -4,10 +4,11 @@
   "2": "SQL readiness",
   "3": "main.py",
   "4": "dev.ps1",
-  "5": "test_boilerplate.py",
+  "5": "test_banking.py",
   "6": "التقنيات ومتطلبات التحقق لمشروع Simple Banking",
   "7": "haproxy",
   "8": "Verify Simple Banking",
   "9": "AGENTS.md",
-  "10": "simple-banking"
+  "10": "simple-banking",
+  "11": "banking.py"
 }

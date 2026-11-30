@@ -8,22 +8,35 @@ from uuid import UUID
 
 import psycopg
 import uvicorn
-from fastapi import FastAPI, Header, Request, Response
+from fastapi import Body, FastAPI, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from app import banking
 
-app = FastAPI(title="Simple Banking")
+app = FastAPI(
+    title="Simple Banking",
+    description=(
+        "Use **Try it out** to create two accounts, then transfer funds using the IDs "
+        "returned by account creation. Read each account to check its balance. "
+        "Amounts are integers in minor currency units."
+    ),
+)
 app.state.sql_port = None
 app.state.instance = None
 
 
-RequestKey = Annotated[UUID, Header(alias="Idempotency-Key")]
+RequestKey = Annotated[
+    UUID,
+    Header(
+        alias="Idempotency-Key",
+        description="Use a new UUID for each new operation. Reuse it when retrying the same request.",
+    ),
+]
 
 
 class AccountInput(BaseModel):
-    opening_balance_minor: int = Field(strict=True, ge=0, le=banking.MAX_BALANCE)
+    opening_balance_minor: int = Field(strict=True, ge=0, le=banking.MAX_BALANCE, examples=[10000])
 
 
 class AccountView(BaseModel):
@@ -52,20 +65,66 @@ def bank_response(result: banking.Result) -> JSONResponse:
     return JSONResponse(status_code=status, content=body)
 
 
-@app.post("/accounts", status_code=201, response_model=AccountView)
+@app.post(
+    "/accounts",
+    tags=["Accounts"],
+    status_code=201,
+    response_model=AccountView,
+    responses={
+        409: {"description": "The key was used for a different request"},
+        503: {"description": "Database unavailable. Retry with the same key."},
+    },
+)
 def create_account(request: Request, key: RequestKey, account: AccountInput) -> JSONResponse:
     return bank_response(
         banking.create_account(request.app.state.sql_port, key, account.opening_balance_minor)
     )
 
 
-@app.get("/accounts/{account_id}", response_model=AccountView)
+@app.get(
+    "/accounts/{account_id}",
+    tags=["Accounts"],
+    response_model=AccountView,
+    responses={
+        404: {"description": "Account not found"},
+        503: {"description": "Database unavailable"},
+    },
+)
 def get_account(request: Request, account_id: UUID) -> JSONResponse:
     return bank_response(banking.get_account(request.app.state.sql_port, account_id))
 
 
-@app.post("/transfers", status_code=201, response_model=TransferView)
-def create_transfer(request: Request, key: RequestKey, transfer: TransferInput) -> JSONResponse:
+@app.post(
+    "/transfers",
+    tags=["Transfers"],
+    status_code=201,
+    response_model=TransferView,
+    responses={
+        404: {"description": "Source or destination account not found"},
+        409: {"description": "Key already used, insufficient funds, or recipient balance limit"},
+        503: {"description": "Database unavailable. Retry with the same key."},
+    },
+)
+def create_transfer(
+    request: Request,
+    key: RequestKey,
+    transfer: Annotated[
+        TransferInput,
+        Body(
+            openapi_examples={
+                "account_transfer": {
+                    "summary": "Transfer 1500 minor units",
+                    "description": "Replace both UUIDs with the IDs of two existing accounts.",
+                    "value": {
+                        "from_account_id": "00000000-0000-4000-8000-000000000001",
+                        "to_account_id": "00000000-0000-4000-8000-000000000002",
+                        "amount_minor": 1500,
+                    },
+                }
+            }
+        ),
+    ],
+) -> JSONResponse:
     result = banking.transfer(
         request.app.state.sql_port,
         key,
@@ -88,7 +147,7 @@ def database_ready(port: int, *, require_schema: bool = True) -> bool:
         return False
 
 
-@app.get("/health/ready", responses={503: {"description": "SQL is unavailable"}})
+@app.get("/health/ready", tags=["Health"], responses={503: {"description": "SQL is unavailable"}})
 def readiness(request: Request, response: Response) -> dict[str, str]:
     if request.app.state.instance:
         response.headers["X-DistDB-Instance"] = request.app.state.instance

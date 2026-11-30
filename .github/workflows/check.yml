@@ -30,20 +30,18 @@ jobs:
       - name: Set up the worktree
         run: ./scripts/dev.ps1 setup
 
-      - name: Start CockroachDB and the API
-        run: ./scripts/dev.ps1 up -SqlTimeoutSeconds 420
-
-      - name: Check runtime, lint, tests, and dependencies
-        run: ./scripts/dev.ps1 check
-
-      - name: Print runtime diagnostics
-        if: failure()
+      - name: Run backend checks
         run: |
-          ./scripts/dev.ps1 doctor -Json
-          if (Test-Path -LiteralPath '.dev/api.stderr.log') {
-            Get-Content -LiteralPath '.dev/api.stderr.log' -Tail 40
+          # Linux process start times are calculated per PowerShell session.
+          try {
+            ./scripts/dev.ps1 up -SqlTimeoutSeconds 420
+            if ($LASTEXITCODE -eq 0) { ./scripts/dev.ps1 check }
+            $checkExit = $LASTEXITCODE
+            if ($checkExit -ne 0 -and (Test-Path -LiteralPath '.dev/api.stderr.log')) {
+              Get-Content -LiteralPath '.dev/api.stderr.log' -Tail 40
+            }
+          } finally {
+            ./scripts/dev.ps1 down
           }
-
-      - name: Stop the worktree
-        if: always()
-        run: ./scripts/dev.ps1 down
+          if ($checkExit -ne 0) { exit $checkExit }
+          exit $LASTEXITCODE
