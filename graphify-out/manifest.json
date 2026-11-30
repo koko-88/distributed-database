@@ -1,0 +1,92 @@
+{
+  ".github/workflows/check.yml": {
+    "mtime": 1796023546.6270423,
+    "seen": 1796030163.855413,
+    "ast_hash": "40587269256f2b8cb22a638a7e0bfbc2",
+    "semantic_hash": ""
+  },
+  "app/main.py": {
+    "mtime": 1796023114.927994,
+    "seen": 1796030163.855425,
+    "ast_hash": "55174ffc7553aaeae085a6786bf9cad8",
+    "semantic_hash": ""
+  },
+  "compose.yaml": {
+    "mtime": 1796022968.8978841,
+    "seen": 1796030163.8554308,
+    "ast_hash": "4a1acadf309893317233bb253bb5e91a",
+    "semantic_hash": ""
+  },
+  "graph.json": {
+    "mtime": 1796002794.6044614,
+    "seen": 1796030163.8554342,
+    "ast_hash": "1379e7f1db45f2eb10fcfa05071f9ba3",
+    "semantic_hash": ""
+  },
+  "pyproject.toml": {
+    "mtime": 1796022964.571273,
+    "seen": 1796030163.8554373,
+    "ast_hash": "c865c6e131f104e80dc025c9aac22597",
+    "semantic_hash": ""
+  },
+  "scripts/dev.ps1": {
+    "mtime": 1796024621.033944,
+    "seen": 1796030163.8554401,
+    "ast_hash": "f8113b97f36eb2548809b8ff647f14df",
+    "semantic_hash": ""
+  },
+  "tests/test_boilerplate.py": {
+    "mtime": 1796023532.0661924,
+    "seen": 1796030163.8554432,
+    "ast_hash": "f20f5ddf60184b044a36debab2052d0a",
+    "semantic_hash": ""
+  },
+  ".agents/skills/verify/SKILL.md": {
+    "mtime": 1796023820.0146422,
+    "seen": 1796030163.8554459,
+    "ast_hash": "7d5253c0708e97fb1f1cedf9d9df0c76",
+    "semantic_hash": ""
+  },
+  ".agents/skills/verify/features/README.md": {
+    "mtime": 1796023820.0196404,
+    "seen": 1796030163.8554485,
+    "ast_hash": "329433ae7e5423c1f07c9716ee7380c1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/verify/features/readiness.md": {
+    "mtime": 1796023820.0226974,
+    "seen": 1796030163.8554513,
+    "ast_hash": "a8e01d3537be4ba8b13a7f441493c3d6",
+    "semantic_hash": ""
+  },
+  ".agents/skills/verify/features/swagger.md": {
+    "mtime": 1796023820.0256474,
+    "seen": 1796030163.8554542,
+    "ast_hash": "b395adcec22d2db4ba70e03150faf79a",
+    "semantic_hash": ""
+  },
+  ".agents/skills/verify/features/worktree-lifecycle.md": {
+    "mtime": 1796023820.0276854,
+    "seen": 1796030163.8554573,
+    "ast_hash": "a1b3f3ba86fe4906dd3e51a99562f513",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1796002823.1919923,
+    "seen": 1796030163.85546,
+    "ast_hash": "959d462e02ca227b1fcba655f3d5f1a8",
+    "semantic_hash": ""
+  },
+  "techstack.md": {
+    "mtime": 1796015374.323074,
+    "seen": 1796030163.8554623,
+    "ast_hash": "79a1acacd931b1ce195a2604d4f4ccbb",
+    "semantic_hash": ""
+  },
+  "Dist DB Final Project.pdf": {
+    "mtime": 1795998530.3633318,
+    "seen": 1796030163.8554652,
+    "ast_hash": "05929a23e89cdaab530bd0c25eb2a3f7",
+    "semantic_hash": ""
+  }
+}

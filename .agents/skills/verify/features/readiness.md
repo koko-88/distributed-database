@@ -1,6 +1,6 @@
 # SQL readiness
 
-The Simple Banking API reports ready after it executes a query through HAProxy.
+The Simple Banking API reports ready after it queries `accounts` through HAProxy.
 
 ## Sub-features
 

@@ -1,22 +1,26 @@
 ---
 name: verify
-description: Drive the Simple Banking boilerplate through its HTTP API, Swagger, or worktree commands and save evidence of a real run. Use after changes to the API, Docker Compose, or worktree setup.
+description: Verify Simple Banking through its HTTP API and CockroachDB cluster. Use after changes to accounts, transfers, transaction retries, Swagger, or Docker Compose.
 ---
 
 # Verify Simple Banking
 
 ## Launch
 
-Use PowerShell 7.2 or newer from the worktree root with uv and a local Linux Docker engine. On Windows the script uses Docker Desktop's `desktop-linux` context. Run each command and check its exit code.
+Use PowerShell 7.2 or newer from the repository root with uv and a local Linux Docker engine. On Windows the script uses Docker Desktop's `desktop-linux` context.
 
 ```powershell
 ./scripts/dev.ps1 setup
+if ($LASTEXITCODE -ne 0) { throw 'Setup failed.' }
+$evidence = Join-Path (Get-Location) ('.dev/evidence/' + [Guid]::NewGuid().ToString('n'))
+New-Item -ItemType Directory -Path $evidence | Out-Null
 ./scripts/dev.ps1 up
+if ($LASTEXITCODE -ne 0) { throw 'Launch failed. Run down for this stack.' }
 ```
 
-Setup creates the local settings file when needed and synchronizes the locked Python environment. Up starts three CockroachDB nodes and HAProxy, initializes a fresh cluster, waits for SQL through the proxy, and then starts the API. The first start on empty volumes can take several minutes. The Swagger URL printed by up belongs to this worktree. The boilerplate uses the initialized `defaultdb` and needs no seed data.
+Setup synchronizes the locked environment. Up starts three CockroachDB nodes and HAProxy, initializes the cluster, applies `schema.sql` in `defaultdb`, and starts the API. The first start on empty volumes can take several minutes. The API is ready once it can query `accounts` through HAProxy. The checks create their own accounts through the API.
 
-Run `down` during cleanup for any stack you started. Use a dedicated worktree for a journey that stops a stack or needs empty volumes.
+Run `down` during cleanup for any stack you started.
 
 ## Doctor
 
@@ -25,36 +29,29 @@ $doctorText = ./scripts/dev.ps1 doctor -Json
 if ($LASTEXITCODE -ne 0) { throw ($doctorText -join "`n") }
 $doctor = $doctorText | ConvertFrom-Json
 if (!$doctor.sqlReady -or !$doctor.apiReady) { throw 'The worktree is not ready.' }
+$doctorText | Set-Content -LiteralPath (Join-Path $evidence 'doctor.json')
 ```
 
 Check that `worktree` is the intended checkout. `composeProject` identifies its three volumes and network. `apiUrl` is the URL to drive. Use the reported active ports. A zero requested port lets the service choose an available loopback port. Reserve `up -Demo` for a run that needs the fixed demo ports.
 
 ## Drive
 
-Choose a journey from the [feature map](features/README.md). Use HTTP requests against `apiUrl` for the API. To run the complete local check command, run `./scripts/dev.ps1 check`. It checks loopback bindings and Git exclusion of local settings, runs Ruff and pytest, and audits the locked dependencies.
+Run `./scripts/dev.ps1 check` for transfer replay, concurrent writes, SQL gateway counts, and serialization retry. Use the [node failure demo](features/distribution.md) for the outage check.
 
 ## Evidence
 
-Create a run directory in the worktree under `.dev/evidence/`. Save the launch command and output, doctor JSON, the action you drove, and the result. Save a SQL result when the journey claims a database effect. Capture a browser screenshot if the claim concerns what a person sees in the browser.
-
-```powershell
-$evidence = Join-Path (Get-Location) ('.dev/evidence/' + [Guid]::NewGuid().ToString('n'))
-New-Item -ItemType Directory -Path $evidence | Out-Null
-$doctorText | Set-Content -LiteralPath (Join-Path $evidence 'doctor.json')
-```
+Keep the launch output, doctor JSON, and results under `.dev/evidence/`. For the outage demo, record the node status, the successful response, and the final balances.
 
 ## Cleanup
 
 ```powershell
 ./scripts/dev.ps1 down
 if ($LASTEXITCODE -ne 0) { throw 'The worktree did not stop.' }
-if (!(Test-Path -LiteralPath (Join-Path $evidence 'doctor.json'))) {
-    throw 'Cleanup removed the proof.'
-}
+Get-ChildItem -LiteralPath $evidence
 ```
 
-Down stops the owned API process and Compose services. It keeps the worktree's database volumes for a later restart. When using a disposable worktree, move the evidence to a retained location before archiving the checkout. Remove scratch data only when it was created for this verification run and its owning Compose project is confirmed.
+Run cleanup after a successful or failed journey. Confirm the transcript and doctor JSON still exist. Down stops the owned API process and Compose services and keeps the database volumes. Copy the evidence out before archiving a disposable worktree.
 
 ## Helpers
 
-Use `scripts/dev.ps1` with `setup`, `up`, `doctor -Json`, `check`, and `down` as shown above.
+Use `scripts/dev.ps1` with `setup`, `up`, `doctor -Json`, `check`, and `down`.

@@ -3,32 +3,87 @@ import json
 import socket
 import time
 from pathlib import Path
+from typing import Annotated, Self
 from uuid import UUID
 
 import psycopg
 import uvicorn
-from fastapi import FastAPI, Request, Response
-from psycopg import crdb
+from fastapi import FastAPI, Header, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, model_validator
+
+from app import banking
 
 app = FastAPI(title="Simple Banking")
 app.state.sql_port = None
 app.state.instance = None
 
 
-def database_ready(port: int) -> bool:
+RequestKey = Annotated[UUID, Header(alias="Idempotency-Key")]
+
+
+class AccountInput(BaseModel):
+    opening_balance_minor: int = Field(strict=True, ge=0, le=banking.MAX_BALANCE)
+
+
+class AccountView(BaseModel):
+    id: UUID
+    balance_minor: int
+
+
+class TransferInput(BaseModel):
+    from_account_id: UUID
+    to_account_id: UUID
+    amount_minor: int = Field(strict=True, gt=0, le=banking.MAX_BALANCE)
+
+    @model_validator(mode="after")
+    def require_distinct_accounts(self) -> Self:
+        if self.from_account_id == self.to_account_id:
+            raise ValueError("Source and destination accounts must be different")
+        return self
+
+
+class TransferView(TransferInput):
+    id: UUID
+
+
+def bank_response(result: banking.Result) -> JSONResponse:
+    status, body = result
+    return JSONResponse(status_code=status, content=body)
+
+
+@app.post("/accounts", status_code=201, response_model=AccountView)
+def create_account(request: Request, key: RequestKey, account: AccountInput) -> JSONResponse:
+    return bank_response(
+        banking.create_account(request.app.state.sql_port, key, account.opening_balance_minor)
+    )
+
+
+@app.get("/accounts/{account_id}", response_model=AccountView)
+def get_account(request: Request, account_id: UUID) -> JSONResponse:
+    return bank_response(banking.get_account(request.app.state.sql_port, account_id))
+
+
+@app.post("/transfers", status_code=201, response_model=TransferView)
+def create_transfer(request: Request, key: RequestKey, transfer: TransferInput) -> JSONResponse:
+    result = banking.transfer(
+        request.app.state.sql_port,
+        key,
+        transfer.from_account_id,
+        transfer.to_account_id,
+        transfer.amount_minor,
+    )
+    return bank_response(result)
+
+
+def database_ready(port: int, *, require_schema: bool = True) -> bool:
     try:
-        with crdb.connect(
-            host="127.0.0.1",
-            hostaddr="127.0.0.1",
-            port=port,
-            dbname="defaultdb",
-            user="root",
-            sslmode="disable",
-            connect_timeout=3,
-            options="-c statement_timeout=3000",
-            autocommit=True,
-        ) as connection:
-            return connection.execute("SELECT 1").fetchone() == (1,)
+        with banking.connect(port, statement_timeout_ms=6000) as connection:
+            if require_schema:
+                connection.execute("SELECT 1 FROM accounts LIMIT 1")
+            else:
+                connection.execute("SELECT 1")
+            return True
     except psycopg.Error:
         return False
 
@@ -44,10 +99,10 @@ def readiness(request: Request, response: Response) -> dict[str, str]:
     return {"status": "unavailable"}
 
 
-def wait_for_sql(port: int, timeout: int) -> int:
+def wait_for_sql(port: int, timeout: int, *, require_schema: bool = True) -> int:
     deadline = time.monotonic() + timeout
     while True:
-        if database_ready(port):
+        if database_ready(port, require_schema=require_schema):
             return 0
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -57,6 +112,20 @@ def wait_for_sql(port: int, timeout: int) -> int:
             )
             return 1
         time.sleep(min(2, remaining))
+
+
+def initialize_schema(port: int, timeout: int) -> int:
+    if wait_for_sql(port, timeout, require_schema=False):
+        return 1
+    schema = Path(__file__).resolve().parents[1] / "schema.sql"
+    try:
+        with banking.connect(port) as connection:
+            connection.execute("SET statement_timeout = '60s'")
+            connection.execute(schema.read_text(encoding="utf-8"), prepare=False)
+    except (OSError, psycopg.Error) as error:
+        print(f"Could not apply {schema}: {error}")
+        return 1
+    return wait_for_sql(port, timeout)
 
 
 def serve(api_port: int, sql_port: int, instance: str) -> int:
@@ -91,6 +160,9 @@ def main() -> int:
     wait = commands.add_parser("wait-for-sql")
     wait.add_argument("sql_port", type=int)
     wait.add_argument("timeout", type=int)
+    initialize = commands.add_parser("initialize-schema")
+    initialize.add_argument("sql_port", type=int)
+    initialize.add_argument("timeout", type=int)
     start = commands.add_parser("serve")
     start.add_argument("api_port", type=int)
     start.add_argument("sql_port", type=int)
@@ -98,6 +170,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.command == "wait-for-sql":
         return wait_for_sql(args.sql_port, args.timeout)
+    if args.command == "initialize-schema":
+        return initialize_schema(args.sql_port, args.timeout)
     return serve(args.api_port, args.sql_port, args.instance.hex)
 
 

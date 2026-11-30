@@ -18,7 +18,7 @@ Follow [launch and doctor](../SKILL.md) in two worktrees. Run `doctor -Json` in 
 
 Run `down` in the first worktree. Run `doctor -Json` in both worktrees again and save the output. The first should have no active ports. The second should have the same active ports and a ready API. Run `up` again in the first worktree to check that it reuses its volumes.
 
-When the journey claims data persistence, write a unique marker into a disposable database before shutdown. Read the same marker after restart and save the SQL result. Remove the marker during cleanup.
+For a persistence check, send `POST /accounts` with a fresh UUID key and an opening balance of `1234` before shutdown. Save the response. After restart, use the new doctor URL to read the same account with `GET /accounts/{account_id}`. Save the response and check that the ID and balance match.
 
 ## Gotchas
 

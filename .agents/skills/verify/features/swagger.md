@@ -1,6 +1,6 @@
 # Swagger
 
-Swagger presents Simple Banking's live OpenAPI schema and its readiness operation.
+Swagger presents Simple Banking's live OpenAPI schema with account, transfer, and readiness operations.
 
 ## Sub-features
 
@@ -19,11 +19,14 @@ Use `$doctor` and `$evidence` from the [verification skill](../SKILL.md).
 $html = Invoke-WebRequest "$($doctor.apiUrl)/docs" -NoProxy
 $schema = Invoke-RestMethod "$($doctor.apiUrl)/openapi.json" -NoProxy
 if ($html.StatusCode -ne 200 -or $html.Content -notmatch 'Simple Banking - Swagger UI' -or
-    !$schema.paths.'/health/ready'.get) { throw 'Swagger or its readiness operation is missing.' }
+    !$schema.paths.'/health/ready'.get -or !$schema.paths.'/accounts'.post -or
+    !$schema.paths.'/accounts/{account_id}'.get -or !$schema.paths.'/transfers'.post) {
+    throw 'Swagger or a banking operation is missing.'
+}
 $html.Content | Set-Content -LiteralPath (Join-Path $evidence 'swagger.html')
 $schema | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath (Join-Path $evidence 'openapi.json')
 ```
 
 ## Gotchas
 
-FastAPI's Swagger page uses CDN assets. For a browser check, open the page and confirm that Swagger renders the readiness operation.
+FastAPI's Swagger page uses CDN assets. In the browser, confirm that both write operations show the required `Idempotency-Key` header.

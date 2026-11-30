@@ -103,7 +103,7 @@ function Get-ApiPort($State) {
 function Test-Api($State, [int]$Port) {
     if (-not $Port) { return $false }
     try {
-        $response = Invoke-WebRequest "http://127.0.0.1:$Port/health/ready" -NoProxy -TimeoutSec 5 -SkipHttpErrorCheck
+        $response = Invoke-WebRequest "http://127.0.0.1:$Port/health/ready" -NoProxy -TimeoutSec 10 -SkipHttpErrorCheck
         return ($response.StatusCode -eq 200 -and $response.Headers['X-DistDB-Instance'] -contains $State.instance)
     } catch {
         return $false
@@ -168,12 +168,12 @@ function Start-Worktree($Ports) {
     $sqlPort = Get-ProxyPort 26257
     $statsPort = Get-ProxyPort 8404
     if (-not $sqlPort -or -not $statsPort) { throw 'HAProxy is missing its SQL or stats loopback binding.' }
-    "Waiting for SQL through HAProxy on 127.0.0.1:$sqlPort. Fresh volumes can take several minutes."
-    & $python -E -s -m app.main wait-for-sql $sqlPort $SqlTimeoutSeconds
+    "Initializing the banking schema through HAProxy on 127.0.0.1:$sqlPort. Fresh volumes can take several minutes."
+    & $python -E -s -m app.main initialize-schema $sqlPort $SqlTimeoutSeconds
     if ($LASTEXITCODE -ne 0) {
         Invoke-Compose ps --all
         Invoke-Compose logs --tail 8 init roach1
-        throw 'CockroachDB did not accept SQL within the startup timeout.'
+        throw 'The banking schema did not become ready through HAProxy.'
     }
     if ($process -and $state.sqlPort -eq $sqlPort -and $state.statsPort -eq $statsPort) {
         $port = Get-ApiPort $state
@@ -302,8 +302,7 @@ function Invoke-Checks {
     $null = Get-LocalEngine
     $state = Read-State
     if (-not (Get-ApiProcess $state)) { throw 'Run up before check so the checks can reach the worktree API.' }
-    $apiPort = Get-ApiPort $state
-    if (-not (Test-Api $state $apiPort)) { throw 'The worktree API is unavailable or cannot reach SQL. Run doctor.' }
+    $apiPort = Wait-Api $state
 
     $proxyId = Invoke-Compose ps -q haproxy
     $nodeIds = @(Invoke-Compose ps -q roach1 roach2 roach3)
@@ -336,9 +335,10 @@ function Invoke-Checks {
 
     $env:DISTDB_CHECK_API_URL = "http://127.0.0.1:$apiPort"
     $env:DISTDB_CHECK_INSTANCE = $state.instance
+    $env:DISTDB_CHECK_SQL_PORT = [string]$state.sqlPort
     & $python -E -s -m ruff check --no-cache .
     if ($LASTEXITCODE -ne 0) { throw 'Ruff failed.' }
-    & $python -E -s -m pytest -p no:cacheprovider
+    & $python -E -s -m pytest -p no:cacheprovider --capture=tee-sys
     if ($LASTEXITCODE -ne 0) { throw 'pytest failed.' }
     & uv --no-config audit --locked --python-version 3.12 --preview-features audit-command
     if ($LASTEXITCODE -ne 0) { throw 'The locked dependency audit failed.' }
@@ -346,7 +346,7 @@ function Invoke-Checks {
 }
 
 $environmentKeys = @('COMPOSE_DISABLE_ENV_FILE', 'DISTDB_SQL_PORT', 'DISTDB_STATS_PORT',
-    'DISTDB_CHECK_API_URL', 'DISTDB_CHECK_INSTANCE')
+    'DISTDB_CHECK_API_URL', 'DISTDB_CHECK_INSTANCE', 'DISTDB_CHECK_SQL_PORT')
 $inherited = [Environment]::GetEnvironmentVariables('Process')
 $environmentKeys += @($inherited.Keys | Where-Object {
     $_ -match '^(COMPOSE_|PG[A-Z_]|GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR)$|DOCKER_(HOST|CONTEXT|TLS_VERIFY|CERT_PATH)$|DISTDB_(API|SQL|STATS)_PORT$|UV_(PROJECT|PROJECT_ENVIRONMENT|WORKING_DIR)$|VIRTUAL_ENV$|PYTEST_(ADDOPTS|PLUGINS)$)'
