@@ -13,7 +13,7 @@
 | توجيه اتصال SQL | HAProxy 3.4 يوزّع اتصالات SQL الجديدة بالتناوب ويفحص جاهزية العقد عبر `/health?ready=1`. التطبيق يتصل بمنفذ SQL المحلي اللي بيطبعه أمر `up`. | التطبيق يفتح اتصالًا جديدًا لو الاتصال انقطع. [إعداد HAProxy](./haproxy/haproxy.cfg) |
 | الـAPI والديمو | Python 3.12 مع FastAPI وUvicorn. افتح عنوان Swagger اللي بيطبعه أمر `up` عشان تبعت الطلبات من المتصفح. | التكليف يقبل REST، وإنشاء الحساب من Swagger هو أول خطوة في الديمو. [Swagger UI في FastAPI](https://fastapi.tiangolo.com/tutorial/first-steps/) |
 | الوصول للبيانات | Psycopg 3 بواجهة `psycopg.crdb.connect()` وSQL مباشر. المقترح دوال `def` في FastAPI واتصال مستقل لكل طلب نشط. | دعم CockroachDB موجود في Psycopg من 3.1. اتصال واحد مشترك ينفّذ استعلامات الطلبات بالتتابع. [دعم CockroachDB](https://www.psycopg.org/psycopg3/docs/api/crdb.html) · [التزامن في Psycopg](https://www.psycopg.org/psycopg3/docs/advanced/async.html) |
-| الاختبارات والحمل | Ruff لفحص كود Python بالأمر `ruff check .`، و`pytest` لاختبارات السلوك والتكامل، و`httpx.AsyncClient` مع `asyncio.gather` لإرسال طلبات متداخلة إلى عنوان الـAPI الحقيقي. | نفس أدوات Python تكفي للحمل المطلوب في مشروع الكلية. نراجع ردود HTTP وصفوف CockroachDB معًا. [Ruff](https://docs.astral.sh/ruff/linter/) · [pytest](https://docs.pytest.org/en/stable/getting-started.html) · [HTTPX AsyncClient](https://www.python-httpx.org/async/) |
+| الاختبارات والحمل | Ruff لفحص كود Python بالأمر `ruff check .`، و`pytest` لاختبارات السلوك والتكامل. اختبار التحويلات المتزامنة يستخدم `ThreadPoolExecutor` و`httpx.Client` لإرسال الطلبات إلى الـAPI. فحص الجاهزية المتزامن يستخدم `httpx.AsyncClient` و`asyncio.gather`. | اختبار التحويلات يطابق ردود HTTP مع صفوف CockroachDB والأرصدة. [Ruff](https://docs.astral.sh/ruff/linter/) · [pytest](https://docs.pytest.org/en/stable/getting-started.html) · [اختبار التحويلات](./tests/test_try_multiple_insertions_at_the_same_time.py) · [فحص الجاهزية](./tests/test_boilerplate.py) |
 
 ## تشغيل المشروع
 
@@ -76,7 +76,7 @@ erDiagram
     accounts ||--o{ transfers : receives
 ```
 
-كل تحويل مقبول له مرسل واحد ومستلم واحد. مفاتيح UUID العشوائية تتجنب توجيه الإدخالات الجديدة دائمًا إلى آخر قيمة في فهرس متزايد. التحويلات من حساب واحد تظل تتنافس على صف رصيده، لذلك نستخدم حسابًا مشتركًا في اختبار الرصيد وعدة أزواج في اختبار توزيع الحمل. [تصميم المفاتيح في CockroachDB](https://www.cockroachlabs.com/docs/v23.1/performance-best-practices-overview)
+كل تحويل مقبول له مرسل واحد ومستلم واحد. مفاتيح UUID العشوائية تتجنب توجيه الإدخالات الجديدة دائمًا إلى آخر قيمة في فهرس متزايد. التحويلات من حساب واحد تظل تتنافس على صف رصيده. اختبار توزيع الحمل يستخدم عدة أزواج من الحسابات ويطابق الرصيد النهائي لكل زوج. [تصميم المفاتيح في CockroachDB](https://www.cockroachlabs.com/docs/v23.1/performance-best-practices-overview) · [اختبار التحويلات](./tests/test_try_multiple_insertions_at_the_same_time.py)
 
 **الخصم والإضافة وتسجيل النتيجة معاملة SQL واحدة بعزل `SERIALIZABLE`.** يحجز التطبيق مفتاح الطلب تحت قيد التفرّد. إذا سبقته محاولة أخرى، يقرأ نتيجتها ويقارن نوع العملية وبصمتها. للطلب الجديد يتحقق من الحسابين وحدود الرصيد، ويخصم بشرط كفاية الرصيد، ويضيف للمستلم، ويسجّل التحويل ونتيجته، ثم ينفّذ `COMMIT`. وبالمثل، يُكتب الحساب الجديد ونتيجة إنشائه في معاملة واحدة. النتيجة النهائية المحفوظة تكون نجاحًا أو رفضًا بنكيًا محسومًا. [المعاملات في CockroachDB](https://www.cockroachlabs.com/docs/v23.1/transactions) · [إدارة المعاملة في Psycopg](https://www.psycopg.org/psycopg3/docs/basic/transactions.html)
 
