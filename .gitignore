@@ -4,3 +4,12 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+/.agents/skills/verify/
+/.playwright-mcp/
+/.serena/
+/AGENTS.md
+/.gitattributes
+/graphify-out/
+/graph.json
+/output/
+/use-cases.md

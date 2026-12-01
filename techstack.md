@@ -2,7 +2,7 @@
 
 المشروع يتيح إنشاء حساب، وقراءة رصيده، والتحويل بين حسابين. يبدأ الديمو من Swagger UI. معيار نجاح التحويل إن المرسل يُخصم منه المبلغ مرة واحدة، والمستلم يستلمه مرة واحدة، حتى لو العميل أعاد الطلب بعد انقطاع الاتصال.
 
-**التوصية** هي استخدام Python وFastAPI وPsycopg 3 مع قالب الكلية. القالب يوفّر ثلاث عقد CockroachDB وHAProxy. التوافق موثّق في المصادر التالية. وقت المراجعة، الريبو المحلي فيه التكليف وتعليمات المشروع، ولسه مفيهوش تطبيق أو Compose يمكن تشغيلهم. [تكليف الكلية، ص 1 و2](./Dist%20DB%20Final%20Project.pdf) · [قالب الكلية](https://github.com/LinlyBoi/dist-db-template)
+التطبيق يستخدم Python وFastAPI وPsycopg 3. إعداد Docker Compose مبني على قالب الكلية ويشغّل ثلاث عقد CockroachDB وHAProxy. [تكليف الكلية، ص 1 و2](./Dist%20DB%20Final%20Project.pdf) · [قالب الكلية](https://github.com/LinlyBoi/dist-db-template)
 
 ## اختيار الأدوات
 
@@ -10,16 +10,22 @@
 | --- | --- | --- |
 | التشغيل المحلي | Docker Compose يشغّل عقد CockroachDB وHAProxy وخدمة تهيئة الكلاستر على جهاز الديمو. لكل عقدة مساحة تخزين دائمة مستقلة. | المشروع محدد Compose. القالب يعرّف العقد ومساحات التخزين. [ملف Compose في القالب](https://github.com/LinlyBoi/dist-db-template/blob/main/docker-compose.yml) |
 | قاعدة البيانات | CockroachDB **v23.1** مطلوب. نوصي بصورة القالب `cockroachdb/cockroach:v23.1.28` على العقد الثلاث. | التكليف يذكر 2 إلى 4 عقد. مع 3 نسخ مصوّتة لكل نطاق بيانات، فقد عقدة واحدة يترك صوتين من ثلاثة. الأغلبية دي تكفي لتأكيد الكتابة. الإصدار خرج من الدعم ويُستخدم هنا للديمو المحلي. [النصاب في CockroachDB](https://www.cockroachlabs.com/docs/v23.1/recommended-production-settings) · [حالة دعم الإصدار](https://www.cockroachlabs.com/docs/releases/release-support-policy) |
-| توجيه اتصال SQL | HAProxy 3.4 في القالب. يتصل التطبيق من ويندوز بـ `localhost:26257` مع `sslmode=disable` في وضع القالب المحلي. يوزّع HAProxy الاتصالات الجديدة بالتناوب ويفحص جاهزية العقد عبر `/health?ready=1`. | التطبيق مسؤول عن فتح اتصال جديد وحسم مصير التحويل إذا انقطع الاتصال الجاري. [إعداد HAProxy في القالب](https://github.com/LinlyBoi/dist-db-template/blob/main/haproxy/haproxy.cfg) |
-| الـAPI والديمو | Python 3.12 مقترح، وFastAPI لتعريف REST API، وUvicorn لتشغيله على ويندوز. يعرض التطبيق Swagger UI على `http://localhost:8000/docs` لإرسال الطلبات من المتصفح. | اختيار الفريق. التكليف يقبل REST، وإنشاء الحساب من Swagger هو مسار الديمو المطلوب. [تشغيل FastAPI](https://fastapi.tiangolo.com/deployment/manually/) · [Swagger UI في FastAPI](https://fastapi.tiangolo.com/tutorial/first-steps/) |
+| توجيه اتصال SQL | HAProxy 3.4 يوزّع اتصالات SQL الجديدة بالتناوب ويفحص جاهزية العقد عبر `/health?ready=1`. التطبيق يتصل بمنفذ SQL المحلي اللي بيطبعه أمر `up`. | التطبيق يفتح اتصالًا جديدًا لو الاتصال انقطع. [إعداد HAProxy](./haproxy/haproxy.cfg) |
+| الـAPI والديمو | Python 3.12 مع FastAPI وUvicorn. افتح عنوان Swagger اللي بيطبعه أمر `up` عشان تبعت الطلبات من المتصفح. | التكليف يقبل REST، وإنشاء الحساب من Swagger هو أول خطوة في الديمو. [Swagger UI في FastAPI](https://fastapi.tiangolo.com/tutorial/first-steps/) |
 | الوصول للبيانات | Psycopg 3 بواجهة `psycopg.crdb.connect()` وSQL مباشر. المقترح دوال `def` في FastAPI واتصال مستقل لكل طلب نشط. | دعم CockroachDB موجود في Psycopg من 3.1. اتصال واحد مشترك ينفّذ استعلامات الطلبات بالتتابع. [دعم CockroachDB](https://www.psycopg.org/psycopg3/docs/api/crdb.html) · [التزامن في Psycopg](https://www.psycopg.org/psycopg3/docs/advanced/async.html) |
 | الاختبارات والحمل | Ruff لفحص كود Python بالأمر `ruff check .`، و`pytest` لاختبارات السلوك والتكامل، و`httpx.AsyncClient` مع `asyncio.gather` لإرسال طلبات متداخلة إلى عنوان الـAPI الحقيقي. | نفس أدوات Python تكفي للحمل المطلوب في مشروع الكلية. نراجع ردود HTTP وصفوف CockroachDB معًا. [Ruff](https://docs.astral.sh/ruff/linter/) · [pytest](https://docs.pytest.org/en/stable/getting-started.html) · [HTTPX AsyncClient](https://www.python-httpx.org/async/) |
 
-## الفجوات بين القالب والديمو
+## تشغيل المشروع
 
-- **تشغيل مشروع البنك من الصفر.** شغّل `./scripts/dev.ps1 setup` ثم `./scripts/dev.ps1 up`. خدمة `init` تهيّئ الكلاستر. أمر `up` يطبّق `schema.sql` في `defaultdb` عبر HAProxy، ثم يشغّل الـAPI ويطبع عنوان Swagger. الجاهزية تتطلب قراءة جدول `accounts`. [خطوات التحقق وإعادة التشغيل](./.agents/skills/verify/SKILL.md)
-- **تنفيذ التحويل وإعادة إرساله.** يحتاج التطبيق إلى معاملة تربط الخصم والإضافة بنتيجة محفوظة للمفتاح. عند انقطاع الاتصال، تستخدم المحاولة التالية النتيجة المسجلة لحسم ما حصل.
-- **إثبات استخدام العقد.** نحتاج ربط التحويل الناجح بالعقدة التي استقبلته أثناء الحمل، وحفظ دليل على نجاح تحويل آخر وقت توقف إحدى العقد.
+نزّل الريبو بـGit. على Windows، افتح Docker Desktop على Linux containers، وافتح PowerShell 7.2 أو أحدث في جذر المشروع. تأكد إن `uv` متاح على الـPATH. أول تشغيل يحتاج إنترنت لتنزيل الاعتماديات وصور Docker.
+
+```powershell
+./scripts/dev.ps1 setup
+./scripts/dev.ps1 up
+./scripts/dev.ps1 doctor
+```
+
+`setup` يجهّز Python 3.12 وينشئ `.env` من `.env.example`. `up` يطبّق `schema.sql` عبر HAProxy، ويطبع عناوين Swagger وHAProxy. أول تشغيل ممكن ياخد عدة دقايق. افتح عنوان Swagger لما `doctor` يعرض إن الـAPI والـSQL جاهزين. شغّل `./scripts/dev.ps1 check` والعقد التلاتة شغّالة. لإيقاف المشروع بعد الديمو، شغّل `./scripts/dev.ps1 down`. [سكربت التشغيل](./scripts/dev.ps1)
 
 ## مسار الديمو وعقد الـAPI
 
@@ -94,13 +100,13 @@ erDiagram
 | --- | --- |
 | إدخالات متزامنة | `./scripts/dev.ps1 check` يرسل 30 تحويلًا في دفعات من 6 طلبات، ويطابق صفوف التحويلات والأرصدة. |
 | دليل استخدام العقد | التطبيق يحفظ معرّف عقدة SQL في `transfers.gateway_node_id`. الاختبار يعرض عدد التحويلات الناجحة لكل عقدة ويتأكد من استخدام الثلاث. [دالة معرّف العقدة](https://www.cockroachlabs.com/docs/v23.1/functions-and-operators) |
-| سقوط عقدة وعودتها | بعد ما كل جدول يبقى له ثلاث نسخ مصوّتة، أوقف `roach1` وسجّل حالتها في HAProxy. نفّذ تحويلًا جديدًا من نفس عنوان الـAPI واعرض الرصيدين، ثم شغّل العقدة. [خطوات تجربة العطل](./.agents/skills/verify/features/distribution.md) |
+| سقوط عقدة وعودتها | اتأكد من وجود ثلاث نسخ مصوّتة لنطاقات جداول البنك و`NodeLiveness`. أوقف `roach1` في مشروع Compose اللي بيطبعه `doctor`، وسجّل حالتها في HAProxy. نفّذ تحويلًا جديدًا من نفس عنوان الـAPI واعرض الرصيدين، ثم شغّل العقدة. [نتيجة تجربة العطل، ص 6 إلى 8](./ddb_report.pdf#page=6) |
 
 للتقرير، احتفظ بطلب التحويل وردّه، والرصيدين، وصف التحويل، وحالة العقد قبل العطل وبعده.
 
 ## التسليم
 
-- **Schema وERD.** يُسلَّم ملف SQL ينشئ الجداول وقيودها على قاعدة فارغة، ورسم يطابق أسماء المفاتيح واتجاه العلاقات في النسخة المنفّذة.
+- **Schema وERD.** [ملف SQL](./schema.sql) ينشئ الجداول وقيودها، و[رسم الـERD](./ERD.pdf) يوضّح المفاتيح والعلاقات.
 - **GitHub والتوثيق.** يضم الريبو كود التطبيق، وإعداد Compose وHAProxy، وملف SQL، والاختبارات. يشرح التوثيق طريقة التشغيل والوصول لـSwagger وإعادة تجربتي الحمل والعطل.
-- **الديمو والتقرير.** يبدأ الديمو بإنشاء الحسابات من Swagger، ثم يبيّن التحويل والتكرار والتزامن وتعطل عقدة. يوثّق تقرير PDF خطوات الفريق، وما حدث فعلًا، والأدلة الناتجة عن التشغيل.
+- **الديمو والتقرير.** يبدأ الديمو بإنشاء الحسابات من Swagger، ثم يبيّن التحويل والتكرار والتزامن وتعطل عقدة. [تقرير PDF](./ddb_report.pdf) فيه خطوات الفريق ونتائج التجارب.
 - **التسليم الإداري.** الفريق من 4 إلى 6 أفراد. يحدد التكليف موعد التسليم يوم **21 ديسمبر 2026**، ويطلب أسماء الفريق وكوده في النموذج. [تعليمات التسليم، ص 2](./Dist%20DB%20Final%20Project.pdf#page=2) · [نموذج الكلية](https://forms.gle/ZYqkxJkjejVNZqwn6)
