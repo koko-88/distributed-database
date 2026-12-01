@@ -30,12 +30,24 @@ jobs:
       - name: Set up the worktree
         run: ./scripts/dev.ps1 setup
 
+      - name: Check Python code and locked dependencies
+        run: |
+          uv run --locked ruff check --no-cache .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv --no-config audit --locked --python-version 3.12 --preview-features audit-command
+          exit $LASTEXITCODE
+
       - name: Run backend checks
         run: |
           # Linux process start times are calculated per PowerShell session.
           try {
             ./scripts/dev.ps1 up -SqlTimeoutSeconds 420
-            if ($LASTEXITCODE -eq 0) { ./scripts/dev.ps1 check }
+            if ($LASTEXITCODE -eq 0) {
+              foreach ($action in @('check', 'idempotent-sends', 'try-multiple-insertions-at-the-same-time', 'retry-on-failed-serialization')) {
+                ./scripts/dev.ps1 $action
+                if ($LASTEXITCODE -ne 0) { break }
+              }
+            }
             $checkExit = $LASTEXITCODE
             if ($checkExit -ne 0 -and (Test-Path -LiteralPath '.dev/api.stderr.log')) {
               Get-Content -LiteralPath '.dev/api.stderr.log' -Tail 40

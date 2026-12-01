@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="عرض مشروع البنك الموزّع وتجارب التحقق من التحويلات واستمرار الخدمة.">
+    <title>Simple Banking | عرض المشروع</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-inner">
+            <a class="brand" href="#top" lang="en" dir="ltr">SIMPLE BANKING</a>
+            <nav aria-label="أقسام العرض">
+                <a href="#journey">رحلة التحويل</a>
+                <a href="#results">نتائج التجارب</a>
+                <a href="#run">التشغيل</a>
+            </nav>
+        </div>
+    </header>
+    <main id="top">
+        <section class="hero container" aria-labelledby="hero-title">
+            <div>
+                <p class="eyebrow">مشروع قواعد البيانات الموزّعة</p>
+                <h1 id="hero-title">تحويل واحد.<br><span>ثلاث عقد.</span></h1>
+                <p class="hero-lead">تخيّل إنك ضغطت «تحويل» مرتين، أو إن جهازًا من أجهزة البنك خرج من الخدمة. المشروع يختبر إن المبلغ يتحرّك مرة واحدة، وإن التحويلات تكمّل لما عقدة تتعطّل.</p>
+                <div class="hero-links">
+                    <a class="button primary" href="#results">شوف نتائج الاختبارات</a>
+                    <a class="button" href="../ddb_report.pdf">افتح تقرير الكلية</a>
+                </div>
+            </div>
+            <figure class="system" aria-label="الطلب يدخل من FastAPI، وHAProxy يوجه اتصال قاعدة البيانات إلى إحدى ثلاث عقد CockroachDB">
+                <div class="system-inner" dir="ltr">
+                    <span>FastAPI</span>
+                    <span class="connector" aria-hidden="true"></span>
+                    <strong>HAProxy</strong>
+                    <span class="connector" aria-hidden="true"></span>
+                    <div class="system-nodes"><span>roach1</span><span>roach2</span><span>roach3</span></div>
+                </div>
+                <figcaption>لو عقدة خرجت من الخدمة، HAProxy يوجّه الاتصال إلى عقدة جاهزة.</figcaption>
+            </figure>
+        </section>
+
+        <section id="journey" class="journey" aria-labelledby="journey-title">
+            <div class="container">
+                <p class="eyebrow">من الطلب لحد الرصيد</p>
+                <h2 id="journey-title">إيه اللي بيحصل لما تحوّل؟</h2>
+                <div class="steps">
+                    <article><h3>الطلب يدخل</h3><p>التطبيق يستقبل الحسابين والمبلغ ومفتاح يميّز الطلب ده. نفس المفتاح بيتستخدم لو الرد ضاع.</p></article>
+                    <article><h3>الفلوس تتحرّك</h3><p>قاعدة البيانات تخصم من حساب وتضيف للحساب التاني وتسجّل التحويل في معاملة واحدة.</p></article>
+                    <article><h3>النتيجة ترجع</h3><p>لو العميل أعاد نفس الطلب، التطبيق يرجّع نتيجة التحويل المسجّلة. ولو حصل خطأ مؤقت في قاعدة البيانات، التطبيق يجرّب تاني بنفس المفتاح.</p></article>
+                </div>
+            </div>
+        </section>
+
+        <section id="results" class="container results" aria-labelledby="results-title">
+            <p class="eyebrow">متطلبات الكلية</p>
+            <h2 id="results-title">خمس تجارب على النظام</h2>
+            <p class="section-intro">كل تجربة لها أمر مستقل. افتح نتيجة التيرمينال تحت كل تجربة عشان تشوف الدليل اللي طلع من التشغيل.</p>
+            <div class="test-list">
+                <article class="test-card" id="replay">
+                    <div><p class="test-type">الطلبات المتكررة</p><h3>إعادة إرسال نفس التحويل</h3><p>بعتنا نفس التحويل مرتين بنفس المفتاح، وبعدها جرّبنا نغيّر المبلغ ونحتفظ بالمفتاح.</p><p class="outcome">اتسجل تحويل واحد، وتغيير المبلغ اترفض.</p></div>
+                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 idempotent-sends</code></pre><pre class="evidence" dir="ltr">Idempotent sends: same key and payload returned the same transfer; changed payload returned 409; one SQL row, balances 8500 and 3500.
+idempotent-sends passed.</pre></details>
+                </article>
+                <article class="test-card" id="concurrency">
+                    <div><p class="test-type">اختبار الضغط</p><h3>تحويلات في نفس الوقت</h3><p>بعتنا 30 تحويلًا على دفعات، كل دفعة فيها ست طلبات متزامنة. راجعنا سجلات التحويل والأرصدة.</p><p class="outcome">الـ30 تحويل اتسجّلوا، والعقد التلاتة شاركوا.</p></div>
+                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 try-multiple-insertions-at-the-same-time</code></pre><pre class="evidence" dir="ltr">Successful transfers by SQL gateway: {3: 10, 2: 10, 1: 10}
+try-multiple-insertions-at-the-same-time passed.</pre></details>
+                </article>
+                <article class="test-card" id="retry">
+                    <div><p class="test-type">إعادة المحاولة</p><h3>فشل المحاولة الأولى</h3><p>خلّينا قاعدة البيانات ترجع خطأ <bdi>40001</bdi> لأول محاولة.</p><p class="outcome">التطبيق أعاد المعاملة وسجّل التحويل مرة واحدة.</p></div>
+                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 retry-on-failed-serialization</code></pre><pre class="evidence" dir="ltr">CockroachDB 40001 retried for the same request key; one transfer persisted on gateway 3
+retry-on-failed-serialization passed.</pre></details>
+                </article>
+                <article class="test-card" id="connection">
+                    <div><p class="test-type">اختبار الاتصال</p><h3>الاتصال بقاعدة البيانات اتقطع</h3><p>فتحنا اتصالًا فعليًا وقفّلناه عمدًا قبل تنفيذ التحويل.</p><p class="outcome">التطبيق اتصل تاني وسجّل تحويلًا واحدًا.</p></div>
+                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 connection-failover</code></pre><pre class="evidence" dir="ltr">Connection failover: first SQL connection closed; the app reconnected through HAProxy and stored one transfer on gateway 3; balances 8500 and 3500.
+connection-failover passed.</pre></details>
+                </article>
+                <article class="test-card featured" id="outage">
+                    <div><p class="test-type">اختبار الضغط</p><h3>عقدة تتعطّل والتطبيق يكمّل</h3><p>التجربة بتفحص نسخ البيانات الأول، وتوقف <bdi>roach1</bdi> مؤقتًا، وتبعت تحويلًا. بعدها بترجّع العقدة وتفحص نفس نسخة التطبيق.</p><p class="outcome">التحويل نجح والعقدة خارج الخدمة. بعد رجوعها، نفس التطبيق رجع جاهز.</p><p class="run-note">في التشغيل الأول على Windows، بعض نطاقات البيانات فضلت بنسختين بدل تلاتة. التجربة الناجحة استخدمت مهلة lease مقدارها 12 ثانية في كلاستر التحقق المعزول.</p></div>
+                    <details open><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 take-down-a-node</code></pre><pre class="evidence" dir="ltr">Before outage: {&#x27;roach1&#x27;: &#x27;UP&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}. Bank and NodeLiveness ranges have three voters.
+During outage: {&#x27;roach1&#x27;: &#x27;DOWN&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}
+While roach1 was paused: HTTP 201, one transfer on SQL gateway 2, balances 8500 and 3500.
+After recovery: {&#x27;roach1&#x27;: &#x27;UP&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}. The same API returned HTTP 200 for readiness.
+take-down-a-node passed.</pre></details>
+                </article>
+            </div>
+        </section>
+
+        <section id="run" class="run" aria-labelledby="run-title">
+            <div class="container run-inner">
+                <div><p class="eyebrow">جرّب بنفسك</p><h2 id="run-title">شغّل المشروع على جهازك</h2><p>افتح Docker Desktop على Linux containers، واستخدم PowerShell 7.2 أو أحدث مع <bdi>uv</bdi>. من جذر الريبو شغّل الأوامر. <bdi>check</bdi> بيفحص جاهزية التطبيق وSwagger. بعدها اختار أمر أي تجربة من اللي فوق.</p><a href="../techstack.md">تعليمات التشغيل والتقنيات</a></div>
+                <div><pre dir="ltr"><code>./scripts/dev.ps1 setup
+./scripts/dev.ps1 up
+./scripts/dev.ps1 check</code></pre><pre class="evidence" dir="ltr">collected 4 items
+4 passed</pre></div>
+            </div>
+        </section>
+    </main>
+    <footer><div class="container footer-inner"><span>مشروع قواعد البيانات الموزّعة</span><a href="../Dist%20DB%20Final%20Project.pdf">تكليف الكلية</a></div></footer>
+</body>
+</html>

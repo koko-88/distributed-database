@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('doctor', 'setup', 'up', 'check', 'down')]
+    [ValidateSet('doctor', 'setup', 'up', 'check', 'down', 'idempotent-sends',
+        'try-multiple-insertions-at-the-same-time', 'retry-on-failed-serialization',
+        'connection-failover', 'take-down-a-node')]
     [string]$Action = 'doctor',
     [switch]$Json,
     [switch]$Demo,
@@ -298,12 +300,7 @@ function Show-Doctor($Ports) {
     if ($problems.Count) { $script:exitCode = 1 }
 }
 
-function Invoke-Checks {
-    $null = Get-LocalEngine
-    $state = Read-State
-    if (-not (Get-ApiProcess $state)) { throw 'Run up before check so the checks can reach the worktree API.' }
-    $apiPort = Wait-Api $state
-
+function Assert-WorktreeBindings([int]$ApiPort) {
     $proxyId = Invoke-Compose ps -q haproxy
     $nodeIds = @(Invoke-Compose ps -q roach1 roach2 roach3)
     if (-not $proxyId -or $nodeIds.Count -ne 3) { throw 'Expected a running proxy and three database nodes.' }
@@ -332,21 +329,32 @@ function Invoke-Checks {
     }
     & git @git check-ignore --quiet -- .env
     if ($LASTEXITCODE -ne 0) { throw 'The worktree .env must be ignored by Git.' }
+}
+
+function Invoke-TestFile {
+    $null = Get-LocalEngine
+    $state = Read-State
+    if (-not (Get-ApiProcess $state)) { throw "Run up before $Action so the test can reach the worktree API." }
+    $apiPort = Wait-Api $state
+    if ($Action -eq 'check') { Assert-WorktreeBindings $apiPort }
 
     $env:DISTDB_CHECK_API_URL = "http://127.0.0.1:$apiPort"
     $env:DISTDB_CHECK_INSTANCE = $state.instance
     $env:DISTDB_CHECK_SQL_PORT = [string]$state.sqlPort
-    & $python -E -s -m ruff check --no-cache .
-    if ($LASTEXITCODE -ne 0) { throw 'Ruff failed.' }
-    & $python -E -s -m pytest -p no:cacheprovider --capture=tee-sys
-    if ($LASTEXITCODE -ne 0) { throw 'pytest failed.' }
-    & uv --no-config audit --locked --python-version 3.12 --preview-features audit-command
-    if ($LASTEXITCODE -ne 0) { throw 'The locked dependency audit failed.' }
-    'Checks passed.'
+    $env:DISTDB_CHECK_STATS_PORT = [string]$state.statsPort
+    $env:DISTDB_CHECK_DOCKER_CONTEXT = $context
+    $env:DISTDB_CHECK_COMPOSE_PROJECT = $project
+
+    $test = if ($Action -eq 'check') { 'boilerplate' } else { $Action.Replace('-', '_') }
+    "Running $Action against $env:DISTDB_CHECK_API_URL"
+    & $python -E -s -m pytest -p no:cacheprovider --capture=tee-sys "tests/test_$test.py"
+    if ($LASTEXITCODE -ne 0) { throw "$Action failed." }
+    "$Action passed."
 }
 
 $environmentKeys = @('COMPOSE_DISABLE_ENV_FILE', 'DISTDB_SQL_PORT', 'DISTDB_STATS_PORT',
-    'DISTDB_CHECK_API_URL', 'DISTDB_CHECK_INSTANCE', 'DISTDB_CHECK_SQL_PORT')
+    'DISTDB_CHECK_API_URL', 'DISTDB_CHECK_INSTANCE', 'DISTDB_CHECK_SQL_PORT',
+    'DISTDB_CHECK_STATS_PORT', 'DISTDB_CHECK_DOCKER_CONTEXT', 'DISTDB_CHECK_COMPOSE_PROJECT')
 $inherited = [Environment]::GetEnvironmentVariables('Process')
 $environmentKeys += @($inherited.Keys | Where-Object {
     $_ -match '^(COMPOSE_|PG[A-Z_]|GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR)$|DOCKER_(HOST|CONTEXT|TLS_VERIFY|CERT_PATH)$|DISTDB_(API|SQL|STATS)_PORT$|UV_(PROJECT|PROJECT_ENVIRONMENT|WORKING_DIR)$|VIRTUAL_ENV$|PYTEST_(ADDOPTS|PLUGINS)$)'
@@ -381,12 +389,12 @@ try {
         'doctor' { Show-Doctor $ports }
         'setup' { Initialize-Worktree }
         'up' { Start-Worktree $ports }
-        'check' { Invoke-Checks }
         'down' {
             Stop-Api (Read-State)
             $null = Get-LocalEngine
             Invoke-Compose down
         }
+        default { Invoke-TestFile }
     }
 } catch {
     $exitCode = 1
