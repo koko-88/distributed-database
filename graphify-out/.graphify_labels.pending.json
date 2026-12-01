@@ -10,5 +10,8 @@
   "8": "Verify Simple Banking",
   "9": "AGENTS.md",
   "10": "simple-banking",
-  "11": "banking.py"
+  "11": "banking.py",
+  "12": "project.yml",
+  "13": "test_boilerplate.py",
+  "14": "fixture"
 }
