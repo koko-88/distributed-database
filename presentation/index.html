@@ -56,35 +56,72 @@
         <section id="results" class="container results" aria-labelledby="results-title">
             <p class="eyebrow">متطلبات الكلية</p>
             <h2 id="results-title">خمس تجارب على النظام</h2>
-            <p class="section-intro">كل تجربة لها أمر مستقل. افتح نتيجة التيرمينال تحت كل تجربة عشان تشوف الدليل اللي طلع من التشغيل.</p>
+            <p class="section-intro">كل تجربة بتعرض آخر تشغيل خلص على جهازك. شغّل أمر التجربة من جذر الريبو، وبعد ما يخلص حدّث الصفحة عشان تشوف النتيجة ووقت التشغيل.</p>
             <div class="test-list">
-                <article class="test-card" id="replay">
-                    <div><p class="test-type">الطلبات المتكررة</p><h3>إعادة إرسال نفس التحويل</h3><p>بعتنا نفس التحويل مرتين بنفس المفتاح، وبعدها جرّبنا نغيّر المبلغ ونحتفظ بالمفتاح.</p><p class="outcome">اتسجل تحويل واحد، وتغيير المبلغ اترفض.</p></div>
-                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 idempotent-sends</code></pre><pre class="evidence" dir="ltr">Idempotent sends: same key and payload returned the same transfer; changed payload returned 409; one SQL row, balances 8500 and 3500.
-idempotent-sends passed.</pre></details>
+                <article class="test-card" id="replay" data-action="idempotent-sends">
+                    <div>
+                        <p class="test-type">الطلبات المتكررة</p>
+                        <h3>إعادة إرسال نفس التحويل</h3>
+                        <p>التجربة بتبعت نفس التحويل مرتين بنفس المفتاح، وبعدها بتغيّر المبلغ وتراجع الرد وعدد التحويلات المسجّلة.</p>
+                        <p class="outcome">مفيش تشغيل مسجّل للتجربة دي لسه.</p>
+                    </div>
+                    <details>
+                        <summary>الأمر ونتيجة التيرمينال</summary>
+                        <pre dir="ltr"><code>./scripts/dev.ps1 idempotent-sends</code></pre>
+                        <pre class="evidence" dir="ltr" hidden></pre>
+                    </details>
                 </article>
-                <article class="test-card" id="concurrency">
-                    <div><p class="test-type">اختبار الضغط</p><h3>تحويلات في نفس الوقت</h3><p>بعتنا 30 تحويلًا على دفعات، كل دفعة فيها ست طلبات متزامنة. راجعنا سجلات التحويل والأرصدة.</p><p class="outcome">الـ30 تحويل اتسجّلوا، والعقد التلاتة شاركوا.</p></div>
-                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 try-multiple-insertions-at-the-same-time</code></pre><pre class="evidence" dir="ltr">Successful transfers by SQL gateway: {3: 10, 2: 10, 1: 10}
-try-multiple-insertions-at-the-same-time passed.</pre></details>
+                <article class="test-card" id="concurrency" data-action="try-multiple-insertions-at-the-same-time">
+                    <div>
+                        <p class="test-type">اختبار الضغط</p>
+                        <h3>تحويلات في نفس الوقت</h3>
+                        <p>التجربة بتبعت ٣٠ تحويل على خمس دفعات، وبتراجع الأرصدة وعدد التحويلات اللي نفّذتها كل عقدة.</p>
+                        <p class="outcome">مفيش تشغيل مسجّل للتجربة دي لسه.</p>
+                    </div>
+                    <details>
+                        <summary>الأمر ونتيجة التيرمينال</summary>
+                        <pre dir="ltr"><code>./scripts/dev.ps1 try-multiple-insertions-at-the-same-time</code></pre>
+                        <pre class="evidence" dir="ltr" hidden></pre>
+                    </details>
                 </article>
-                <article class="test-card" id="retry">
-                    <div><p class="test-type">إعادة المحاولة</p><h3>فشل المحاولة الأولى</h3><p>خلّينا قاعدة البيانات ترجع خطأ <bdi>40001</bdi> لأول محاولة.</p><p class="outcome">التطبيق أعاد المعاملة وسجّل التحويل مرة واحدة.</p></div>
-                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 retry-on-failed-serialization</code></pre><pre class="evidence" dir="ltr">CockroachDB 40001 retried for the same request key; one transfer persisted on gateway 3
-retry-on-failed-serialization passed.</pre></details>
+                <article class="test-card" id="retry" data-action="retry-on-failed-serialization">
+                    <div>
+                        <p class="test-type">إعادة المحاولة</p>
+                        <h3>فشل المحاولة الأولى</h3>
+                        <p>التجربة بتخلّي قاعدة البيانات ترجع الخطأ <bdi>40001</bdi> في أول محاولة، وبتراجع إعادة المحاولة وعدد التحويلات المسجّلة.</p>
+                        <p class="outcome">مفيش تشغيل مسجّل للتجربة دي لسه.</p>
+                    </div>
+                    <details>
+                        <summary>الأمر ونتيجة التيرمينال</summary>
+                        <pre dir="ltr"><code>./scripts/dev.ps1 retry-on-failed-serialization</code></pre>
+                        <pre class="evidence" dir="ltr" hidden></pre>
+                    </details>
                 </article>
-                <article class="test-card" id="connection">
-                    <div><p class="test-type">اختبار الاتصال</p><h3>الاتصال بقاعدة البيانات اتقطع</h3><p>فتحنا اتصالًا فعليًا وقفّلناه عمدًا قبل تنفيذ التحويل.</p><p class="outcome">التطبيق اتصل تاني وسجّل تحويلًا واحدًا.</p></div>
-                    <details><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 connection-failover</code></pre><pre class="evidence" dir="ltr">Connection failover: first SQL connection closed; the app reconnected through HAProxy and stored one transfer on gateway 3; balances 8500 and 3500.
-connection-failover passed.</pre></details>
+                <article class="test-card" id="connection" data-action="connection-failover">
+                    <div>
+                        <p class="test-type">اختبار الاتصال</p>
+                        <h3>قطع الاتصال بقاعدة البيانات</h3>
+                        <p>التجربة بتقفل أول اتصال بقاعدة البيانات قبل تنفيذ التحويل، وبعدها بتراجع إعادة الاتصال والتحويل والأرصدة.</p>
+                        <p class="outcome">مفيش تشغيل مسجّل للتجربة دي لسه.</p>
+                    </div>
+                    <details>
+                        <summary>الأمر ونتيجة التيرمينال</summary>
+                        <pre dir="ltr"><code>./scripts/dev.ps1 connection-failover</code></pre>
+                        <pre class="evidence" dir="ltr" hidden></pre>
+                    </details>
                 </article>
-                <article class="test-card featured" id="outage">
-                    <div><p class="test-type">اختبار الضغط</p><h3>عقدة تتعطّل والتطبيق يكمّل</h3><p>التجربة بتفحص نسخ البيانات الأول، وتوقف <bdi>roach1</bdi> مؤقتًا، وتبعت تحويلًا. بعدها بترجّع العقدة وتفحص نفس نسخة التطبيق.</p><p class="outcome">التحويل نجح والعقدة خارج الخدمة. بعد رجوعها، نفس التطبيق رجع جاهز.</p><p class="run-note">في التشغيل الأول على Windows، بعض نطاقات البيانات فضلت بنسختين بدل تلاتة. التجربة الناجحة استخدمت مهلة lease مقدارها 12 ثانية في كلاستر التحقق المعزول.</p></div>
-                    <details open><summary>الأمر ونتيجة التيرمينال</summary><pre dir="ltr"><code>./scripts/dev.ps1 take-down-a-node</code></pre><pre class="evidence" dir="ltr">Before outage: {&#x27;roach1&#x27;: &#x27;UP&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}. Bank and NodeLiveness ranges have three voters.
-During outage: {&#x27;roach1&#x27;: &#x27;DOWN&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}
-While roach1 was paused: HTTP 201, one transfer on SQL gateway 2, balances 8500 and 3500.
-After recovery: {&#x27;roach1&#x27;: &#x27;UP&#x27;, &#x27;roach2&#x27;: &#x27;UP&#x27;, &#x27;roach3&#x27;: &#x27;UP&#x27;}. The same API returned HTTP 200 for readiness.
-take-down-a-node passed.</pre></details>
+                <article class="test-card featured" id="outage" data-action="take-down-a-node">
+                    <div>
+                        <p class="test-type">اختبار الضغط</p>
+                        <h3>تعطيل عقدة أثناء التحويل</h3>
+                        <p>التجربة بتفحص نسخ البيانات، وتوقف <bdi>roach1</bdi> مؤقتًا، وتبعت تحويل وهي واقفة. بعدها بترجّع العقدة وتفحص جاهزية نفس نسخة التطبيق.</p>
+                        <p class="outcome">مفيش تشغيل مسجّل للتجربة دي لسه.</p>
+                    </div>
+                    <details open>
+                        <summary>الأمر ونتيجة التيرمينال</summary>
+                        <pre dir="ltr"><code>./scripts/dev.ps1 take-down-a-node</code></pre>
+                        <pre class="evidence" dir="ltr" hidden></pre>
+                    </details>
                 </article>
             </div>
         </section>
@@ -92,13 +129,37 @@ take-down-a-node passed.</pre></details>
         <section id="run" class="run" aria-labelledby="run-title">
             <div class="container run-inner">
                 <div><p class="eyebrow">جرّب بنفسك</p><h2 id="run-title">شغّل المشروع على جهازك</h2><p>افتح Docker Desktop على Linux containers، واستخدم PowerShell 7.2 أو أحدث مع <bdi>uv</bdi>. من جذر الريبو شغّل الأوامر. <bdi>check</bdi> بيفحص جاهزية التطبيق وSwagger. بعدها اختار أمر أي تجربة من اللي فوق.</p><a href="../techstack.md">تعليمات التشغيل والتقنيات</a></div>
-                <div><pre dir="ltr"><code>./scripts/dev.ps1 setup
+                <div data-action="check">
+                    <pre dir="ltr"><code>./scripts/dev.ps1 setup
 ./scripts/dev.ps1 up
-./scripts/dev.ps1 check</code></pre><pre class="evidence" dir="ltr">collected 4 items
-4 passed</pre></div>
+./scripts/dev.ps1 check</code></pre>
+                    <p class="outcome">مفيش تشغيل مسجّل للفحص ده لسه.</p>
+                    <pre class="evidence" dir="ltr" hidden></pre>
+                </div>
             </div>
         </section>
     </main>
     <footer><div class="container footer-inner"><span>مشروع قواعد البيانات الموزّعة</span><a href="../Dist%20DB%20Final%20Project.pdf">تكليف الكلية</a></div></footer>
+    <script>
+        function showTestResult(result) {
+            const card = document.currentScript.closest("[data-action]");
+            if (result.action !== card.dataset.action) return;
+
+            const status = result.exitCode === 0 ? "نجح" : `فشل (رمز الخروج ${result.exitCode})`;
+            const finished = new Date(result.finishedAt).toLocaleString("ar-EG", {
+                dateStyle: "medium", timeStyle: "long"
+            });
+            card.querySelector(".outcome").textContent = `آخر تشغيل ${status} · ${finished}`;
+            const evidence = card.querySelector(".evidence");
+            evidence.textContent = result.output;
+            evidence.hidden = false;
+        }
+
+        for (const card of document.querySelectorAll("[data-action]")) {
+            const script = document.createElement("script");
+            script.src = `../.dev/presentation/${card.dataset.action}.js`;
+            card.append(script);
+        }
+    </script>
 </body>
 </html>

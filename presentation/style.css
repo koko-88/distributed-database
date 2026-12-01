@@ -52,7 +52,6 @@ h3 { font-size: 1.35rem; line-height: 1.35; margin-bottom: .4rem; }
 .test-card { display: grid; grid-template-columns: .95fr 1.05fr; gap: 1.4rem; align-items: start; border: 1px solid var(--line); background: var(--panel); border-radius: .65rem; padding: 1.25rem; }
 .test-card .test-type { color: var(--gold); font-size: .8rem; margin-bottom: .25rem; }
 .test-card .outcome { color: var(--text); font-weight: 650; margin-top: .6rem; }
-.test-card .run-note { font-size: .85rem; margin-top: .45rem; }
 .featured { border-color: #695735; }
 details { min-width: 0; }
 summary { color: var(--gold); font-weight: 650; cursor: pointer; }

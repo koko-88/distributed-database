@@ -27,13 +27,18 @@ def wait_for_three_voters(port):
                 bank_ranges = cursor.execute("SHOW RANGES FROM DATABASE defaultdb").fetchall()
                 liveness_ranges = cursor.execute(
                     "SELECT voting_replicas FROM crdb_internal.ranges_no_leases "
-                    "WHERE crdb_internal.pretty_key(start_key, 0) LIKE '/NodeLiveness%'"
+                    "WHERE crdb_internal.pretty_key(start_key, 0) = '/NodeLiveness' "
+                    "OR crdb_internal.pretty_key(start_key, 0) LIKE '/NodeLiveness/%'"
                 ).fetchall()
-            observed = [row["voting_replicas"] for row in bank_ranges + liveness_ranges]
+                bank_voters = [row["voting_replicas"] for row in bank_ranges]
+                liveness_voters = [row["voting_replicas"] for row in liveness_ranges]
+                observed = {"bank": bank_voters, "node_liveness": liveness_voters}
             if (
-                bank_ranges
-                and liveness_ranges
-                and all(voters and len(set(voters)) == 3 for voters in observed)
+                    bank_voters
+                    and liveness_voters
+                    and all(
+                        voters and len(set(voters)) == 3 for voters in bank_voters + liveness_voters
+                    )
             ):
                 return
         except psycopg.OperationalError as exc:
@@ -94,6 +99,7 @@ def test_take_down_a_node(live_bank):
         assert_balance(client, sender, 8500)
         assert_balance(client, recipient, 3500)
         readiness = client.get("/health/ready")
+        assert readiness.status_code == 200, readiness.text
         assert readiness.headers["X-DistDB-Instance"] == os.environ["DISTDB_CHECK_INSTANCE"]
         with banking.connect(port) as connection:
             [row] = transfer_rows(connection, [key])

@@ -1,5 +1,8 @@
 x-roach: &roach
   image: &cockroach-image cockroachdb/cockroach:v23.1.28
+  environment:
+    # Allow more time for durable liveness writes on shared local disk.
+    COCKROACH_RANGE_LEASE_DURATION: 12s
 
 services:
   roach1:

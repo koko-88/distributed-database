@@ -347,8 +347,32 @@ function Invoke-TestFile {
 
     $test = if ($Action -eq 'check') { 'boilerplate' } else { $Action.Replace('-', '_') }
     "Running $Action against $env:DISTDB_CHECK_API_URL"
-    & $python -E -s -m pytest -p no:cacheprovider --capture=tee-sys "tests/test_$test.py"
-    if ($LASTEXITCODE -ne 0) { throw "$Action failed." }
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = [Collections.Generic.List[string]]::new()
+    & $python -u -E -s -m pytest -p no:cacheprovider --capture=tee-sys "tests/test_$test.py" 2>&1 | ForEach-Object {
+        $line = $_.ToString()
+        $output.Add($line)
+        $line
+    }
+    $pytestExitCode = $LASTEXITCODE
+    $result = [ordered]@{
+        action = $Action
+        finishedAt = [DateTime]::UtcNow.ToString('o')
+        exitCode = $pytestExitCode
+        output = $output -join [Environment]::NewLine
+    }
+    $resultDirectory = Join-Path $runtime 'presentation'
+    $resultFile = Join-Path $resultDirectory "$Action.js"
+    $pending = "$resultFile.tmp"
+    try {
+        [IO.Directory]::CreateDirectory($resultDirectory) | Out-Null
+        $jsonResult = $result | ConvertTo-Json -Compress -EscapeHandling EscapeHtml
+        [IO.File]::WriteAllText($pending, "showTestResult($jsonResult);")
+        [IO.File]::Move($pending, $resultFile, $true)
+    } finally {
+        [IO.File]::Delete($pending)
+    }
+    if ($pytestExitCode -ne 0) { throw "$Action failed." }
     "$Action passed."
 }
 

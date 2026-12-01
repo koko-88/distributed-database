@@ -43,7 +43,11 @@ jobs:
           try {
             ./scripts/dev.ps1 up -SqlTimeoutSeconds 420
             if ($LASTEXITCODE -eq 0) {
-              foreach ($action in @('check', 'idempotent-sends', 'try-multiple-insertions-at-the-same-time', 'retry-on-failed-serialization')) {
+              $actions = @(
+                'check', 'idempotent-sends', 'try-multiple-insertions-at-the-same-time',
+                'retry-on-failed-serialization', 'take-down-a-node'
+              )
+              foreach ($action in $actions) {
                 ./scripts/dev.ps1 $action
                 if ($LASTEXITCODE -ne 0) { break }
               }
