@@ -6,7 +6,6 @@ from uuid import UUID, uuid4
 
 import httpx
 import psycopg
-from psycopg.rows import dict_row
 
 from app import banking
 from tests.banking_helpers import assert_balance, open_account, post, transfer_body, transfer_rows
@@ -17,34 +16,31 @@ ROACH1_DOWN = {**ALL_UP, "roach1": "DOWN"}
 
 def wait_for_three_voters(port):
     deadline = monotonic() + 240
-    observed = "No SQL response"
+    observed = "No ranges observed"
+    last_error = None
     while monotonic() < deadline:
         try:
-            with (
-                banking.connect(port) as connection,
-                connection.cursor(row_factory=dict_row) as cursor,
-            ):
-                bank_ranges = cursor.execute("SHOW RANGES FROM DATABASE defaultdb").fetchall()
-                liveness_ranges = cursor.execute(
-                    "SELECT voting_replicas FROM crdb_internal.ranges_no_leases "
-                    "WHERE crdb_internal.pretty_key(start_key, 0) = '/NodeLiveness' "
-                    "OR crdb_internal.pretty_key(start_key, 0) LIKE '/NodeLiveness/%'"
+            with banking.connect(port) as connection:
+                ranges = connection.execute(
+                    "SELECT range_id, crdb_internal.pretty_key(start_key, 0), voting_replicas "
+                    "FROM crdb_internal.ranges_no_leases ORDER BY range_id"
                 ).fetchall()
-                bank_voters = [row["voting_replicas"] for row in bank_ranges]
-                liveness_voters = [row["voting_replicas"] for row in liveness_ranges]
-                observed = {"bank": bank_voters, "node_liveness": liveness_voters}
-            if (
-                    bank_voters
-                    and liveness_voters
-                    and all(
-                        voters and len(set(voters)) == 3 for voters in bank_voters + liveness_voters
-                    )
-            ):
+            pending = [
+                (range_id, start_key, voters)
+                for range_id, start_key, voters in ranges
+                if not voters or len(set(voters)) != 3
+            ]
+            if ranges and not pending:
                 return
+            observed = pending if ranges else "Empty range catalog"
+            last_error = None
         except psycopg.OperationalError as exc:
-            observed = str(exc)
+            last_error = str(exc)
         sleep(1)
-    raise AssertionError(f"Bank and NodeLiveness ranges need three voters. Last seen: {observed}")
+    raise AssertionError(
+        "Cluster ranges need three distinct voters. Pending (range_id, start_key, voters): "
+        f"{observed}. Last SQL error: {last_error}"
+    )
 
 
 def wait_for_gateways(stats_url, expected):
@@ -78,7 +74,7 @@ def test_take_down_a_node(live_bank):
     ]
     wait_for_three_voters(port)
     before = wait_for_gateways(stats_url, ALL_UP)
-    print(f"Before outage: {before}. Bank and NodeLiveness ranges have three voters.")
+    print(f"Before outage: {before}. All cluster ranges have three distinct voters.")
     sender = open_account(client, 10000)
     recipient = open_account(client, 2000)
     key = uuid4()
