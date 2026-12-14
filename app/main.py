@@ -9,12 +9,17 @@ from uuid import UUID
 import psycopg
 import uvicorn
 from fastapi import Body, FastAPI, Header, Request, Response
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
+from swagger_ui_bundle import swagger_ui_path
 
 from app import banking
+from app.tracing import BankingRoute, observe
 
 app = FastAPI(
+    docs_url=None,
     title="Simple Banking",
     description=(
         "Use **Try it out** to create two accounts, then transfer funds using the IDs "
@@ -22,6 +27,34 @@ app = FastAPI(
         "Amounts are integers in minor currency units."
     ),
 )
+app.router.route_class = BankingRoute
+app.mount("/swagger-assets", StaticFiles(directory=swagger_ui_path), name="swagger-assets")
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    return get_swagger_ui_html(
+        openapi_url="/docs/openapi.json",
+        title="Simple Banking - Swagger UI",
+        swagger_js_url="/swagger-assets/swagger-ui-bundle.js",
+        swagger_css_url="/swagger-assets/swagger-ui.css",
+        swagger_favicon_url="/swagger-assets/favicon-32x32.png",
+        swagger_ui_parameters={"validatorUrl": None},
+    )
+
+
+@app.get("/docs/openapi.json", include_in_schema=False)
+def docs_schema():
+    # The bundled Swagger UI 4 reader expects the OpenAPI 3.0 version field.
+    schema = json.loads(json.dumps(app.openapi()))
+    schema["openapi"] = "3.0.3"
+    for model in schema["components"]["schemas"].values():
+        for field in model.get("properties", {}).values():
+            if field.get("examples"):
+                field["example"] = field.pop("examples")[0]
+    return schema
+
+
 app.state.sql_port = None
 app.state.instance = None
 
@@ -76,6 +109,7 @@ def bank_response(result: banking.Result) -> JSONResponse:
     },
 )
 def create_account(request: Request, key: RequestKey, account: AccountInput) -> JSONResponse:
+    observe("validation", "Pydantic accepted account input", account=account.model_dump(), key=key)
     return bank_response(
         banking.create_account(request.app.state.sql_port, key, account.opening_balance_minor)
     )
@@ -91,6 +125,7 @@ def create_account(request: Request, key: RequestKey, account: AccountInput) -> 
     },
 )
 def get_account(request: Request, account_id: UUID) -> JSONResponse:
+    observe("validation", "Validated account path parameter", account_id=account_id)
     return bank_response(banking.get_account(request.app.state.sql_port, account_id))
 
 
@@ -125,6 +160,9 @@ def create_transfer(
         ),
     ],
 ) -> JSONResponse:
+    observe(
+        "validation", "Pydantic accepted transfer input", transfer=transfer.model_dump(), key=key
+    )
     result = banking.transfer(
         request.app.state.sql_port,
         key,

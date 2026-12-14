@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Banking system · Execution viewer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo" aria-hidden="true">⇄</span> DISTRIBUTED BANKING</div>
+    <nav aria-label="Views"><button id="execution-tab" aria-pressed="true">Execution</button><button id="erd-tab" aria-pressed="false">ERD</button><a href="/swagger" target="_blank" rel="noopener">Swagger ↗</a></nav>
+  </header>
+  <main>
+    <section class="heading"><div><h1>System execution</h1><p>Explore requests as they move through the banking stack.</p></div>
+      <div class="readiness" aria-live="polite"><small>Current readiness</small><strong id="readiness">Connecting…</strong><span id="nodes"></span></div>
+    </section>
+    <section id="erd" hidden class="panel"><div class="section-head"><h2>Entity relationship diagram</h2><a href="/ERD.pdf" target="_blank" rel="noopener">Open original PDF ↗</a></div><object data="/ERD.pdf" type="application/pdf" title="Banking schema entity relationship diagram"><a href="/ERD.pdf">View the original ERD</a></object></section>
+    <div id="execution" class="workspace">
+      <aside class="panel"><div class="section-head"><h2>Scenarios</h2></div>
+        <div id="scenarios"></div>
+        <label class="count" for="count">UC-08 request count <input type="number" min="1" max="120" value="30" id="count" required></label>
+        <p id="action-state" role="status"></p>
+      </aside>
+      <div class="content">
+        <section class="panel"><div class="section-head"><h2>Request path</h2><span id="view-mode" class="mode">Live</span></div>
+          <div class="map" id="map"></div>
+          <div id="cluster" aria-label="HAProxy backend health"></div>
+          <div id="observed" class="observation">Waiting for the first event.</div>
+          <details class="concepts"><summary>How CockroachDB replicates data</summary><p>CockroachDB splits key space into ranges. Each range has replicas. Raft uses a quorum of voting replicas to commit writes. The leaseholder coordinates consistent access to its range. A SQL gateway accepts the connection and can coordinate work on other nodes. Gateway counts measure entry points. Replica placement and leadership need separate measurements.</p></details>
+        </section>
+        <section class="panel"><div class="section-head"><h2>Event timeline</h2><span id="event-count" class="muted">0 events</span></div>
+          <div class="toolbar"><div class="playback" aria-label="Trace playback"><button id="live" aria-pressed="true">Live</button><button id="pause">Pause</button><button id="next">Next step</button><button id="replay">Replay</button></div>
+          <label>Speed <select id="speed"><option value="1800">0.5×</option><option selected value="900">1×</option><option value="450">2×</option><option value="225">4×</option></select></label></div>
+          <label class="trace">Request <select id="trace"><option value="">All requests</option></select></label>
+          <div id="events" class="events" tabindex="0" aria-label="Recorded events"></div>
+          <div id="paging" hidden><button id="earlier">Earlier</button><span id="page"></span><button id="later">Later</button></div>
+        </section>
+        <section class="panel"><div class="section-head"><h2>Event inspector</h2><span class="muted" id="inspector-stage"></span></div><div id="inspector"></div></section>
+        <section class="panel"><div class="section-head"><h2>Recorded evidence</h2></div><div id="evidence"></div></section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
+

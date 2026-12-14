@@ -219,7 +219,18 @@ function Initialize-Worktree {
     "Local settings: $envFile"
 }
 
+function Send-StartupEvent([string]$Title) {
+    $viewer = Join-Path $runtime 'viewer.json'
+    if (!(Test-Path -LiteralPath $viewer)) { return }
+    try {
+        $sink = Get-Content -Raw -LiteralPath $viewer | ConvertFrom-Json
+        $body = @{ stage='system'; title=$Title; data=@{ project=$project } } | ConvertTo-Json
+        $null = Invoke-RestMethod "http://127.0.0.1:$([int]$sink.port)/capture" -Method Post -Body $body -ContentType 'application/json' -Headers @{'X-Token'=$sink.token} -NoProxy -TimeoutSec 2
+    } catch { Write-Verbose 'Viewer unavailable' }
+}
+
 function Start-Worktree($Ports) {
+    Send-StartupEvent 'Checking Docker engine'
     $null = Get-LocalEngine
     if (-not (Test-Path -LiteralPath $python)) { throw 'Run setup to prepare this worktree first.' }
     $state = Read-State
@@ -229,7 +240,9 @@ function Start-Worktree($Ports) {
         throw 'This worktree is already running with different port settings. Run down before changing them.'
     }
 
+    Send-StartupEvent 'Starting Compose services'
     Invoke-Compose up -d --pull missing
+    Send-StartupEvent 'Compose started. Waiting for SQL and schema initialization'
     $sqlPort = Get-ProxyPort 26257
     $statsPort = Get-ProxyPort 8404
     if (-not $sqlPort -or -not $statsPort) { throw 'HAProxy is missing its SQL or stats loopback binding.' }
@@ -249,6 +262,7 @@ function Start-Worktree($Ports) {
     }
     Stop-Api $state
 
+    Send-StartupEvent 'Schema initialized. Starting API'
     $instance = [Guid]::NewGuid().ToString('n')
     $launch = @{
         FilePath = $python
