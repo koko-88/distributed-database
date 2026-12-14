@@ -2,16 +2,23 @@
 
 مشروع قواعد بيانات موزّعة لفتح الحسابات، قراءة الأرصدة، والتحويل بين الحسابات. التطبيق بيستخدم FastAPI وPsycopg، وDocker Compose بيشغّل ثلاث عقد CockroachDB 23.1 وHAProxy.
 
-## التشغيل
+## التشغيل على Windows
 
-هتحتاج Git وPowerShell 7.2 أو أحدث و`uv` وDocker مع Compose. على Windows شغّل Docker Desktop على Linux containers. أول تشغيل يحتاج إنترنت لتنزيل صور Docker واعتماديات Python.
+1. افتح Docker Desktop واستخدم وضع **Linux containers**. أول تشغيل محتاج إنترنت لتنزيل الأدوات واعتماديات Python وصور Docker. لو أداة ناقصة، `setup` بيستخدم WinGet الموجود في [App Installer](https://learn.microsoft.com/windows/package-manager/winget/). وافق على نافذة صلاحيات Windows لو ظهرت.
+2. من صفحة المشروع على GitHub، اختار **Code → Download ZIP** وفك الضغط. لو Git موجود عندك، تقدر تستخدم `git clone https://github.com/koko-88/distributed-database.git`.
+3. افتح **Windows PowerShell** وانتقل لمجلد المشروع اللي فيه `README.md`، وشغّل الأمر ده.
 
 ```powershell
-git clone https://github.com/koko-88/distributed-database.git
-cd distributed-database
-./scripts/dev.ps1 setup
-./scripts/dev.ps1 up
-./scripts/dev.ps1 doctor
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1 setup
+```
+
+`setup` بيثبّت Git وPowerShell 7.2 أو أحدث و`uv` حسب الأدوات الناقصة. بعدها بيجهّز `.env` من `.env.example` لو مفيش إعدادات محلية، وبيعمل بيئة Python 3.12 في `.venv` وبيثبّت الاعتماديات من `uv.lock`.
+
+بعد نجاح `setup`، افتح **PowerShell 7** من قائمة Start وارجع لنفس مجلد المشروع. شغّل الأمرين بالترتيب.
+
+```powershell
+.\scripts\dev.ps1 up
+.\scripts\dev.ps1 doctor
 ```
 
 أول تشغيل ببيانات فاضية ممكن ياخد عدة دقايق. لما `doctor` يبيّن إن الـAPI والـSQL جاهزين، افتح رابط Swagger اللي طبعه `up`.

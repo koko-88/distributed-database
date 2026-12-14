@@ -1,4 +1,3 @@
-#Requires -Version 7.2
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
@@ -13,6 +12,57 @@ param(
     [string]$PythonPath
 )
 
+$minimumPowerShell = [version]'7.2'
+
+function Update-SetupPath {
+    $paths = @($env:Path) + @(
+        [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        [Environment]::GetEnvironmentVariable('Path', 'User')
+    )
+    $env:Path = ($paths -split ';' | Where-Object { $_ } | Select-Object -Unique) -join ';'
+}
+
+function Install-SetupPackage([string]$PackageId) {
+    $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $winget) {
+        throw "WinGet is required to install $PackageId. Install or update App Installer from Microsoft Store, then rerun setup."
+    }
+    $PSNativeCommandUseErrorActionPreference = $false
+    & $winget.Source install --id $PackageId --exact --source winget --silent --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) { throw "WinGet could not install $PackageId (exit code $LASTEXITCODE)." }
+    Update-SetupPath
+}
+
+function Find-SetupPowerShell {
+    $PSNativeCommandUseErrorActionPreference = $false
+    foreach ($command in (Get-Command pwsh.exe -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        $versionOutput = & $command.Source -Version
+        if ($LASTEXITCODE -eq 0 -and $versionOutput -match '^PowerShell (\d+\.\d+)') {
+            if ([version]$Matches[1] -ge $minimumPowerShell) { return $command.Source }
+        }
+    }
+}
+
+$currentPowerShell = [version]::new($PSVersionTable.PSVersion.Major, $PSVersionTable.PSVersion.Minor)
+if ($currentPowerShell -lt $minimumPowerShell) {
+    if ($env:OS -ne 'Windows_NT' -or $Action -ne 'setup') {
+        throw 'PowerShell 7.2 or later is required. On Windows, run setup first.'
+    }
+
+    Update-SetupPath
+    $pwsh = Find-SetupPowerShell
+    if (-not $pwsh) {
+        Install-SetupPackage 'Microsoft.PowerShell'
+        $pwsh = Find-SetupPowerShell
+        if (-not $pwsh) { throw 'PowerShell 7.2 or later is not on PATH. Open a new terminal and rerun setup.' }
+    }
+
+    $setupArgs = @()
+    if ($PythonPath) { $setupArgs += @('-PythonPath', $PythonPath) }
+    & $pwsh -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath setup @setupArgs
+    exit $LASTEXITCODE
+}
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -24,6 +74,7 @@ $context = if ($IsWindows) { 'desktop-linux' } else { 'default' }
 $docker = @('--context', $context)
 $compose = $docker + @('compose', '--project-name', $project, '--project-directory', $root, '-f', (Join-Path $root 'compose.yaml'))
 $git = @('-c', "safe.directory=$($root.Replace('\', '/'))", '-c', 'core.fsmonitor=false', '-C', $root)
+$gitMetadata = Join-Path $root '.git'
 $envFile = Join-Path $root '.env'
 $runtime = Join-Path $root '.dev'
 $stateFile = Join-Path $runtime 'state.json'
@@ -146,6 +197,18 @@ function Write-Endpoints($State, [int]$Port) {
 }
 
 function Initialize-Worktree {
+    if ($IsWindows) {
+        Update-SetupPath
+        $packages = [ordered]@{ git = 'Git.Git'; uv = 'astral-sh.uv' }
+        foreach ($tool in $packages.Keys) {
+            if (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue) { continue }
+            Install-SetupPackage $packages[$tool]
+            if (-not (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) {
+                throw "$tool is not on PATH. Open a new terminal and rerun setup."
+            }
+        }
+    }
+
     if (-not (Test-Path -LiteralPath $envFile)) {
         [IO.File]::Copy((Join-Path $root '.env.example'), $envFile)
     }
@@ -229,11 +292,14 @@ function Start-Worktree($Ports) {
 function Show-Doctor($Ports) {
     $problems = [Collections.Generic.List[string]]::new()
     $installed = [ordered]@{ git = $false; uv = $null; docker = $null; compose = $null; engine = $null; python = $null }
-    if (Get-Command git -ErrorAction SilentlyContinue) {
+    $installed.git = [bool](Get-Command git -CommandType Application -ErrorAction SilentlyContinue)
+    if (-not $installed.git) {
+        $problems.Add('Git is missing from PATH.')
+    } elseif (Test-Path -LiteralPath $gitMetadata) {
         $top = & git @git rev-parse --show-toplevel 2>$null
         $installed.git = ($LASTEXITCODE -eq 0 -and $top -eq $root.Replace('\', '/'))
+        if (-not $installed.git) { $problems.Add('Git cannot identify this directory as the worktree root.') }
     }
-    if (-not $installed.git) { $problems.Add('Git cannot identify this directory as the worktree root.') }
     if (Get-Command uv -ErrorAction SilentlyContinue) { $installed.uv = & uv --version }
     else { $problems.Add('uv is missing from PATH.') }
     if (Test-Path -LiteralPath $python) {
@@ -327,8 +393,10 @@ function Assert-WorktreeBindings([int]$ApiPort) {
     if (-not $apiListeners.Count -or ($apiListeners | Where-Object { $_.Address.ToString() -ne '127.0.0.1' })) {
         throw 'The API must listen only on IPv4 loopback.'
     }
-    & git @git check-ignore --quiet -- .env
-    if ($LASTEXITCODE -ne 0) { throw 'The worktree .env must be ignored by Git.' }
+    if (Test-Path -LiteralPath $gitMetadata) {
+        & git @git check-ignore --quiet -- .env
+        if ($LASTEXITCODE -ne 0) { throw 'The worktree .env must be ignored by Git.' }
+    }
 }
 
 function Invoke-TestFile {
